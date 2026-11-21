@@ -137,9 +137,10 @@ public class TransactionService {
         }
         Wallet wallet = getActiveWalletOrThrow(accountNumber);
 
-        String selected = paymentGatewayRouter.selectProvider(paymentGateway, amountMinor, "TUF"); // Config
+        String selected = paymentGatewayRouter.selectProvider(paymentGateway, amountMinor, "INR");
         PaymentGatewayProvider provider = paymentGatewayRouter.resolve(selected);
-        String providerRef = provider.initiatePayment(accountNumber, amountMinor, paymentMethod, paymentDetails);
+        PaymentGatewayProvider.Checkout checkout =
+                provider.createCheckout(accountNumber, amountMinor, paymentMethod, paymentDetails);
 
         Transaction tx = new Transaction(
                 UUID.randomUUID().toString(),
@@ -148,10 +149,12 @@ public class TransactionService {
                 amountMinor,
                 TransactionType.DEPOSIT,
                 TransactionStatus.PENDING,
-                providerRef,
+                checkout.reference(),
                 "Deposit via " + selected,
                 System.currentTimeMillis()
         );
+        tx.setPaymentGateway(selected);
+        tx.setCheckoutUrl(checkout.url());
         return transactionRepository.save(tx);
     }
 
@@ -165,6 +168,20 @@ public class TransactionService {
         if (tx.getStatus() == TransactionStatus.COMPLETED || tx.getStatus() == TransactionStatus.FAILED) {
             return; // already processed
         }
+        if (tx.getType() != TransactionType.DEPOSIT || status == null || status == TransactionStatus.PENDING) {
+            throw new IllegalArgumentException("Expected a terminal deposit status");
+        }
+
+        String gateway = tx.getPaymentGateway();
+        if (gateway == null && tx.getDescription() != null && tx.getDescription().startsWith("Deposit via ")) {
+            gateway = tx.getDescription().substring("Deposit via ".length());
+        }
+        TransactionStatus settlementStatus = status == TransactionStatus.CANCELLED
+                ? TransactionStatus.FAILED : status;
+        if (gateway == null || !paymentGatewayRouter.resolve(gateway)
+                .verifyCallback(providerRef, settlementStatus.name(), tx.getAmountMinor())) {
+            throw new IllegalStateException("Payment provider has not confirmed the requested deposit status");
+        }
 
         // Lock on destination wallet to avoid concurrent credits
         String walletId = tx.getToWalletId();
@@ -173,6 +190,11 @@ public class TransactionService {
             throw new IllegalStateException("Failed to acquire lock for wallet " + walletId);
         }
         try {
+            Transaction current = transactionRepository.findByProviderRef(providerRef).orElseThrow();
+            if (current.getStatus() != TransactionStatus.PENDING) {
+                return;
+            }
+            tx = current;
             Optional<Wallet> walletOpt = walletRepository.findById(walletId);
             if (walletOpt.isEmpty()) {
                 throw new IllegalStateException("Wallet not found for transaction");
@@ -184,6 +206,7 @@ public class TransactionService {
                 wallet.setUpdatedAt(System.currentTimeMillis());
                 walletRepository.save(wallet);
                 tx.setStatus(TransactionStatus.COMPLETED);
+                transactionRepository.save(tx);
 
                 // Notify
                 // TODO: Lookup real email for wallet owner
@@ -192,8 +215,8 @@ public class TransactionService {
                                 "Deposit of " + tx.getAmountMinor() + " minor units to account credited."));
             } else {
                 tx.setStatus(TransactionStatus.FAILED);
+                transactionRepository.save(tx);
             }
-            transactionRepository.save(tx);
         } finally {
             lockService.release(lockKey);
         }

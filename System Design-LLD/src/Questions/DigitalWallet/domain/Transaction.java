@@ -8,6 +8,8 @@ public class Transaction {
     private TransactionType type;
     private TransactionStatus status;
     private String providerRef; // nullable; for DEPOSIT
+    private String paymentGateway;
+    private String checkoutUrl;
     private String description;
     private long timestamp;
 
@@ -82,6 +84,22 @@ public class Transaction {
 
     public void setProviderRef(String providerRef) {
         this.providerRef = providerRef;
+    }
+
+    public String getPaymentGateway() {
+        return paymentGateway;
+    }
+
+    public void setPaymentGateway(String paymentGateway) {
+        this.paymentGateway = paymentGateway;
+    }
+
+    public String getCheckoutUrl() {
+        return checkoutUrl;
+    }
+
+    public void setCheckoutUrl(String checkoutUrl) {
+        this.checkoutUrl = checkoutUrl;
     }
 
     public String getDescription() {

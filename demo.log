@@ -1,0 +1,2 @@
+[INFO] 2026-11-09T13:07:46.037597900Z - This message goes to both console and file
+[ERROR] 2026-11-09T13:07:46.051634300Z - This error also goes to both destinations

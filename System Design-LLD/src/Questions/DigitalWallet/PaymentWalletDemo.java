@@ -17,15 +17,25 @@ import Questions.DigitalWallet.service.TransactionService;
 import Questions.DigitalWallet.service.WalletService;
 import Questions.DigitalWallet.service.gateway.MockPaymentGatewayProvider;
 import Questions.DigitalWallet.service.gateway.PaymentGatewayRouter;
+import Questions.DigitalWallet.service.gateway.RazorpayPaymentGatewayProvider;
+import Questions.DigitalWallet.service.gateway.StripePaymentGatewayProvider;
 import Questions.DigitalWallet.service.notification.EmailNotificationChannel;
 import Questions.DigitalWallet.service.notification.NotificationRouter;
 import Questions.DigitalWallet.service.notification.SmsNotificationChannel;
 
-import java.util.HashMap;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 public class PaymentWalletDemo {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
+            if (args.length != 1) {
+                System.out.println("Usage: PaymentWalletDemo <stripe|razorpay|mock>");
+                return;
+            }
+            String gatewayName = args[0].toLowerCase(Locale.ROOT);
             System.out.println("=== DIGITAL WALLET SYSTEM SIMULATION ===\n");
 
             // Initialize repositories
@@ -37,7 +47,14 @@ public class PaymentWalletDemo {
             LockService lockService = new LockService(); // TODO: Replace with Redis-based distributed lock
 
             PaymentGatewayRouter paymentGatewayRouter = new PaymentGatewayRouter();
-            paymentGatewayRouter.register(new MockPaymentGatewayProvider()); // TODO: Register real PG provider(s)
+            paymentGatewayRouter.register(switch (gatewayName) {
+                case "stripe" -> new StripePaymentGatewayProvider(
+                        System.getenv("STRIPE_SECRET_KEY"), System.getenv("STRIPE_SUCCESS_URL"));
+                case "razorpay" -> new RazorpayPaymentGatewayProvider(
+                        System.getenv("RAZORPAY_KEY_ID"), System.getenv("RAZORPAY_KEY_SECRET"));
+                case "mock" -> new MockPaymentGatewayProvider();
+                default -> throw new IllegalArgumentException("Unknown payment gateway: " + gatewayName);
+            });
 
             NotificationRouter notificationRouter = new NotificationRouter();
             notificationRouter.register("email", new EmailNotificationChannel()); // TODO: Replace with real email provider
@@ -69,12 +86,18 @@ public class PaymentWalletDemo {
             System.out.println("Wallet B: " + walletB);
 
             System.out.println("\n3. Initiating deposit for Wallet A...");
-            Map<String, String> paymentDetails = new HashMap<>();
-            // TODO: populate card/UPI details as needed
-            Transaction depTx = transactionController.initiateDeposit(walletA.getAccountNumber(), 50000, "CARD", "mock", paymentDetails);
+            Transaction depTx = transactionController.initiateDeposit(
+                    walletA.getAccountNumber(), 50000, "CARD", gatewayName, Map.of());
             System.out.println("Deposit initiated: " + depTx);
 
-            System.out.println("\n4. Simulating payment success callback...");
+            if (depTx.getCheckoutUrl() != null) {
+                System.out.println("Open this checkout URL: " + depTx.getCheckoutUrl());
+                System.out.println("Press Enter after completing the payment, or close input to exit.");
+                if (new BufferedReader(new InputStreamReader(System.in)).readLine() == null) {
+                    return;
+                }
+            }
+            System.out.println("\n4. Confirming deposit...");
             transactionController.handlePaymentCallback(depTx.getProviderRef(), TransactionStatus.COMPLETED);
             System.out.println("Deposit completed. Balance A: " + walletController.getBalance(walletA.getAccountNumber()));
 
