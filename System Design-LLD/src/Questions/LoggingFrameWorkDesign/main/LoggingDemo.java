@@ -21,7 +21,7 @@ public class LoggingDemo {
         // demoBasicLogging();
 
         // Demo 2: Multiple appenders
-        demoMultipleAppenders();
+      demoMultipleAppenders();
 
         // Demo 3: Custom formatters
         // demoCustomFormatters();

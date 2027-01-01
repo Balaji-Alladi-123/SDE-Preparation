@@ -26,11 +26,27 @@ public class Demo {
         return count;
     }
 
+    public static String replaceDigits(String s) {
+        StringBuilder sb = new StringBuilder();
+        int n = s.length(),r=1,l=0;
+        while(r<n && l<n) {
+            int num = (int) s.charAt(l) + (s.charAt(r) - '0');
+            char c = (char) num;
+            sb.append(s.charAt(l));
+            sb.append(c);
+            r+=2;
+            l+=2;
+        }
+        return sb.toString();
+    }
+
+
     public static void main(String[] args) {
         int[] A = {1, 0, 0, 1, 0, 1, 1};
         int n = A.length;
-        int result = countSubarrWithEqualZeroAndOne(A, n);
-        System.out.println(result);
+        //int result = countSubarrWithEqualZeroAndOne(A, n);
+        //System.out.println(result);
+        replaceDigits("a1c1e1");
     }
 
 }
